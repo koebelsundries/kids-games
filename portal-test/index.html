@@ -10,7 +10,7 @@
 <meta name="format-detection" content="telephone=no" />
 <title>Portal Test Room</title>
 <link rel="icon" href="data:," />
-<link rel="stylesheet" href="./style.css?v=1" />
+<link rel="stylesheet" href="./style.css?v=2" />
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -18,11 +18,15 @@
 <div id="hud">
   <a id="home" class="hbtn" href="../" aria-label="Back to Koebel Kids Games">&#8962;<span>Home</span></a>
   <button id="reset" class="hbtn" aria-label="Reset room">&#8635;<span>Reset</span></button>
+  <button id="menu" class="hbtn" aria-label="Level select">&#9776;<span>Levels</span></button>
+  <div id="lvl"></div>
   <button id="qual" class="hbtn small" aria-label="Quality">HQ</button>
   <div id="fps" hidden></div>
   <div id="cross"><i class="cl"></i><i class="cr"></i></div>
   <div id="toast"></div>
 </div>
+
+<div id="fade"></div>
 
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
@@ -36,25 +40,27 @@
   <div class="card">
     <h1><span class="b">PORTAL</span> <span class="o">TEST ROOM</span></h1>
     <p>Shoot a <b class="b">blue</b> and an <b class="o">orange</b> portal on the <b>white</b> panels, then walk through!</p>
-    <p class="goal">Goal: put the cube on the red button to open the door up on the ledge, then reach the green exit.</p>
+    <div id="lvls"></div>
+    <p class="goal" id="goal"></p>
     <p class="ctl desk">Move <b>WASD</b> &middot; Look <b>mouse</b> &middot; <b class="b">Left click</b> / <b class="o">Right click</b> portals &middot; Jump <b>Space</b> &middot; Grab <b>E</b></p>
     <p class="ctl mob">Left thumb: move &middot; Drag: look &middot; Right thumb: <b class="b">BLUE</b> / <b class="o">ORANGE</b> / JUMP / GRAB</p>
-    <p class="tip">Try this: climb the steps, put a portal on the floor below and one high on a wall, then jump in!</p>
-    <button id="go">START</button>
+    <button id="resume" hidden>RESUME</button>
   </div>
 </div>
 
 <div id="win" class="panel" hidden>
   <div class="card">
-    <h1>&#127881; You did it!</h1>
-    <p>Test chamber complete.</p>
-    <button id="again">Play again</button>
+    <h1 id="wtitle">&#127881; You did it!</h1>
+    <p id="wsub">Test chamber complete.</p>
+    <button id="next">Next level &#9654;</button>
+    <button id="again" class="sec">Play again</button>
+    <button id="lsel" class="sec">Level select</button>
     <a class="btn2" href="../">Home</a>
   </div>
 </div>
 
 <div id="rotate"><div>&#8635;<p>Turn your phone sideways to play</p></div></div>
 
-<script type="module" src="./js/main.js?v=1"></script>
+<script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>

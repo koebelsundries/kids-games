@@ -1,5 +1,7 @@
 // Portal Test Room — a 3D portal feel test. Three.js + a tiny custom box collider.
 import * as THREE from '../vendor/three.module.min.js';
+import LEVEL1 from './levels/level1.js?v=2';
+import LEVEL2 from './levels/level2.js?v=2';
 
 const V3 = THREE.Vector3;
 const params = new URLSearchParams(location.search);
@@ -87,61 +89,11 @@ function panelTexture(light) {
   return t;
 }
 
-// ---------------------------------------------------------------- world boxes
-const boxes = [];
-function B(x0, y0, z0, x1, y1, z1, L) { const b = { min: new V3(x0, y0, z0), max: new V3(x1, y1, z1), L: !!L, id: boxes.length }; boxes.push(b); return b; }
-// floor (top y=0)
-B(-10, -1, -5, 10, 0, 1);            // D strip
-B(-10, -1, 6, 10, 0, 10);            // D strip south
-B(-10, -1, 1, -7, 0, 6);             // under perch
-B(-7, -1, 1, -3, 0, 6, true);        // L floor panel (fling drop)
-B(-3, -1, 1, 2, 0, 6);
-B(2, -1, 1, 6, 0, 6, true);          // L floor panel
-B(6, -1, 1, 10, 0, 6);
-// north ledge (top y=3)
-B(-10, -1, -10, -2, 3, -5);
-B(-2, -1, -10, 2, 3, -5, true);      // L ledge middle (front + top portalable)
-B(2, -1, -10, 10, 3, -5);
-// north wall
-B(-11, -1, -11, 11, 3, -10);
-B(-11, 3, -11, -3, 9, -10, true);
-B(-3, 3, -11, 5, 9, -10);
-B(5, 5.5, -11, 7, 9, -10);
-B(7, 3, -11, 11, 9, -10, true);
-// exit alcove (behind door)
-B(4, 2, -14, 8, 3, -10);
-B(4, 3, -14, 5, 5.5, -11);
-B(7, 3, -14, 8, 5.5, -11);
-B(4, 3, -14.5, 8, 6, -13.5);
-B(4, 5.5, -14, 8, 6.5, -11);
-// south wall
-B(-11, -1, 10, -2, 9, 11);
-B(-2, -1, 10, 6, 9, 11, true);
-B(6, -1, 10, 11, 9, 11);
-// east wall
-B(10, -1, -11, 11, 3, -5);
-B(10, 3, -11, 11, 9, -5, true);
-B(10, -1, -5, 11, 9, 1, true);
-B(10, -1, 1, 11, 9, 11);
-// west wall
-B(-11, -1, -11, -10, 9, -5);
-B(-11, -1, -5, -10, 9, 1, true);
-B(-11, -1, 1, -10, 9, 11);
-// ceiling (bottom y=8)
-B(-11, 8, -11, 11, 9, 0);
-B(-11, 8, 6, 11, 9, 11);
-B(-11, 8, 0, -3, 9, 6);
-B(-3, 8, 0, 3, 9, 6, true);
-B(3, 8, 0, 11, 9, 6);
-// perch + steps (west)
-B(-10, -1, 1, -7, 6, 6);
-B(-10, -1, 9.2, -7, 1, 10);
-B(-10, -1, 8.4, -7, 2, 9.2);
-B(-10, -1, 7.6, -7, 3, 8.4);
-B(-10, -1, 6.8, -7, 4, 7.6);
-B(-10, -1, 6, -7, 5, 6.8);
-// dynamic: door slab
-const door = { min: new V3(5, 3, -10.7), max: new V3(7, 5.5, -10.3), base: 3, L: false, id: -1, t: 0 };
+// ---------------------------------------------------------------- levels (data lives in js/levels/)
+const LEVELS = [LEVEL1, LEVEL2];
+const boxes = [];                     // solid world boxes of the current level (filled by buildLevel)
+const door = { min: new V3(), max: new V3(), base: 0, baseMax: 0, slide: 2.5, L: false, id: -1, t: 0 };
+let level = null, levelIdx = 0;
 
 function boxGeometry(list) {
   const pos = [], nor = [], uv = [], idx = [];
@@ -177,58 +129,127 @@ function boxGeometry(list) {
   g.setIndex(idx);
   return g;
 }
-function addMesh(geo, mat, layer = 0) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); if (layer) m.layers.set(layer); scene.add(m); return m; }
 const lightMat = new THREE.MeshLambertMaterial({ map: panelTexture(true) });
 const darkMat = new THREE.MeshLambertMaterial({ map: panelTexture(false) });
-addMesh(boxGeometry(boxes.filter(b => b.L)), lightMat);
-addMesh(boxGeometry(boxes.filter(b => !b.L)), darkMat);
-
-// ceiling light strips
-{
-  const strips = [];
-  for (const x of [-6, 0, 6]) strips.push({ min: new V3(x - 0.25, 7.92, -9), max: new V3(x + 0.25, 8, 9) });
-  strips.push({ min: new V3(-9, 7.92, -0.25 + 8), max: new V3(9, 8, 0.25 + 8) });
-  addMesh(boxGeometry(strips), new THREE.MeshBasicMaterial({ color: 0xf4f8ff }));
-}
-scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x50565e, 1.9));
+const hemi = new THREE.HemisphereLight(0xf2f6ff, 0x50565e, 1.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(3, 10, 5); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xbcd0ff, 0.5); sun2.position.set(-6, 4, -8); scene.add(sun2);
 
-// door visuals
-const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 0.4), new THREE.MeshLambertMaterial({ color: 0x5b6670 }));
-doorMesh.frustumCulled = false; scene.add(doorMesh);
-{ // stripes on door
-  const s = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.42), new THREE.MeshLambertMaterial({ color: 0xffc23a }));
-  s.position.y = -0.6; doorMesh.add(s); const s2 = s.clone(); s2.position.y = 0.6; doorMesh.add(s2);
-}
-const frameMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
-{
-  const g = [
-    { min: new V3(4.75, 3, -9.98), max: new V3(5, 5.75, -9.9) },
-    { min: new V3(7, 3, -9.98), max: new V3(7.25, 5.75, -9.9) },
-    { min: new V3(4.75, 5.5, -9.98), max: new V3(7.25, 5.75, -9.9) },
-  ];
-  addMesh(boxGeometry(g), frameMat);
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 2.2), new THREE.MeshBasicMaterial({ color: 0x3dff7a }));
-  pad.position.set(6, 3.03, -12.2); scene.add(pad);
-  const exitLight = new THREE.PointLight(0x5dff8a, 6, 5, 2); exitLight.position.set(6, 4.5, -12.2); scene.add(exitLight);
-}
-// floor button
-const BUTTON = new V3(-1, 0, -2.5);
-const buttonPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.16, 24), new THREE.MeshLambertMaterial({ color: 0xe0282b, emissive: 0x400000 }));
-{
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.1, 24), new THREE.MeshLambertMaterial({ color: 0x2b3036 }));
-  base.position.set(BUTTON.x, 0.05, BUTTON.z); scene.add(base);
-  buttonPlate.position.set(BUTTON.x, 0.16, BUTTON.z); scene.add(buttonPlate);
-  // indicator dots on the ledge front from button to door
-  const dotGeo = new THREE.CircleGeometry(0.09, 10).rotateX(-Math.PI / 2);
-  const dots = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x55606a }), 10);
-  const mm = new THREE.Matrix4();
-  for (let i = 0; i < 10; i++) {
-    const x = THREE.MathUtils.lerp(BUTTON.x + 0.9, 5.5, i / 9), z = THREE.MathUtils.lerp(BUTTON.z, -4.8, Math.min(1, i / 2));
-    dots.setMatrixAt(i, mm.makeTranslation(x, 0.012, z));
+const levelGroup = new THREE.Group(); scene.add(levelGroup);
+let levelRes = [];                     // things to dispose when the level changes
+const own = o => { levelRes.push(o); return o; };
+let doorMesh = null, frameMat = null, buttonPlate = null, trailMesh = null, gooTex = null;
+let hintMeshes = [], cpPads = [];
+const toBox = a => ({ min: new V3(a[0], a[1], a[2]), max: new V3(a[3], a[4], a[5]) });
+
+function hintTexture(colorHex, icon, w, h) {
+  const PPM = 56, cw = Math.round(w * PPM), ch = Math.round(h * PPM);
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+  const col = '#' + new THREE.Color(colorHex).getHexString();
+  g.fillStyle = col; g.globalAlpha = 0.16; g.fillRect(0, 0, cw, ch); g.globalAlpha = 1;
+  g.strokeStyle = col; g.lineWidth = 5; g.globalAlpha = 0.9; g.strokeRect(3, 3, cw - 6, ch - 6); g.globalAlpha = 1;
+  g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.save(); g.translate(cw / 2, ch / 2);
+  if (icon === 'down') {
+    const r = 1.15 * PPM; g.setLineDash([14, 10]); g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); g.setLineDash([]);
+    for (let k = 0; k < 3; k++) { const y = -0.55 * PPM + k * 0.5 * PPM; g.globalAlpha = 0.45 + 0.27 * k; g.beginPath(); g.moveTo(-0.45 * PPM, y); g.lineTo(0, y + 0.35 * PPM); g.lineTo(0.45 * PPM, y); g.stroke(); }
+  } else {
+    g.setLineDash([14, 10]); g.beginPath(); g.ellipse(0, 0, HW * 1.3 * PPM, HH * 1.3 * PPM, 0, 0, 7); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = 0.8; g.beginPath(); g.moveTo(-0.35 * PPM, 0); g.lineTo(0.35 * PPM, 0); g.moveTo(0, -0.35 * PPM); g.lineTo(0, 0.35 * PPM); g.stroke();
   }
-  scene.add(dots); window.__dots = dots;
+  g.restore();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function gooTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#31d63a'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 26; i++) {
+    const x = Math.random() * 128, y = Math.random() * 128, r = 8 + Math.random() * 20;
+    for (const [ox, oy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) {
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      gr.addColorStop(0, Math.random() < .5 ? 'rgba(190,255,120,.85)' : 'rgba(10,140,40,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function disposeLevel() {
+  for (const o of [...levelGroup.children]) levelGroup.remove(o);
+  levelRes.forEach(r => r.dispose && r.dispose()); levelRes = [];
+  hintMeshes = []; cpPads = []; doorMesh = frameMat = buttonPlate = trailMesh = gooTex = null;
+}
+function buildLevel(def) {
+  disposeLevel(); level = def;
+  boxes.length = 0;
+  def.boxes.forEach(a => boxes.push({ min: new V3(a[0], a[1], a[2]), max: new V3(a[3], a[4], a[5]), L: !!a[6], id: boxes.length }));
+  const add = o => { levelGroup.add(o); return o; };
+  const mesh = (geo, mat) => { const m = new THREE.Mesh(own(geo), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); return add(m); };
+  lightMat.color.setHex(def.lightTint || 0xffffff);
+  const lb = def.lightBoost || 1; hemi.intensity = 1.9 * lb; sun.intensity = 1.3 * lb; darkMat.color.setScalar(def.darkBoost || 1);
+  mesh(boxGeometry(boxes.filter(b => b.L)), lightMat);
+  mesh(boxGeometry(boxes.filter(b => !b.L)), darkMat);
+  mesh(boxGeometry(def.strips.map(toBox)), own(new THREE.MeshBasicMaterial({ color: def.stripColor })));
+  for (const d of def.decor) mesh(boxGeometry(d.boxes.map(toBox)), own(new THREE.MeshBasicMaterial({ color: d.color })));
+  // door
+  const D = def.door;
+  door.min.fromArray(D.min); door.max.fromArray(D.max); door.base = D.min[1]; door.baseMax = D.max[1]; door.slide = D.slide; door.t = 0;
+  const sx = D.max[0] - D.min[0], sy = D.max[1] - D.min[1], sz = D.max[2] - D.min[2];
+  doorMesh = add(new THREE.Mesh(own(new THREE.BoxGeometry(sx, sy, sz)), own(new THREE.MeshLambertMaterial({ color: 0x5b6670 }))));
+  doorMesh.frustumCulled = false;
+  {
+    const thinX = sx < sz, stripeGeo = own(new THREE.BoxGeometry(thinX ? sx + 0.02 : sx - 0.1, 0.18, thinX ? sz - 0.1 : sz + 0.02));
+    const stripeMat = own(new THREE.MeshLambertMaterial({ color: 0xffc23a }));
+    for (const k of [-0.24, 0.24]) { const m = new THREE.Mesh(stripeGeo, stripeMat); m.position.y = k * sy; m.frustumCulled = false; doorMesh.add(m); }
+  }
+  frameMat = own(new THREE.MeshBasicMaterial({ color: def.frameClosed }));
+  mesh(boxGeometry(def.frame.map(toBox)), frameMat);
+  // exit pad + light
+  const pad = add(new THREE.Mesh(own(new THREE.BoxGeometry(...def.pad.size)), own(new THREE.MeshBasicMaterial({ color: 0x3dff7a }))));
+  pad.position.fromArray(def.pad.pos);
+  const exitLight = add(new THREE.PointLight(0x5dff8a, 6, 5, 2)); exitLight.position.fromArray(def.pad.light);
+  // button
+  const Bt = def.button, bcol = new THREE.Color(Bt.color);
+  const base = add(new THREE.Mesh(own(new THREE.CylinderGeometry(0.85, 0.9, 0.1, 24)), own(new THREE.MeshLambertMaterial({ color: 0x2b3036 }))));
+  base.position.set(Bt.x, Bt.y + 0.05, Bt.z);
+  buttonPlate = add(new THREE.Mesh(own(new THREE.CylinderGeometry(0.55, 0.6, 0.16, 24)), own(new THREE.MeshLambertMaterial({ color: bcol, emissive: bcol.clone().multiplyScalar(0.3) }))));
+  buttonPlate.position.set(Bt.x, Bt.y + 0.16, Bt.z);
+  if (Bt.r > 1) { // big pressure ring so the cube has room to land
+    const ring = add(new THREE.Mesh(own(new THREE.RingGeometry(Bt.r * 0.8, Bt.r * 0.9, 40).rotateX(-Math.PI / 2)), own(new THREE.MeshBasicMaterial({ color: Bt.color, transparent: true, opacity: 0.55 }))));
+    ring.position.set(Bt.x, Bt.y + 0.02, Bt.z);
+  }
+  // trail of dots from button toward the door
+  trailMesh = add(new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.09, 10).rotateX(-Math.PI / 2)), own(new THREE.MeshBasicMaterial({ color: 0x55606a })), def.trail.length));
+  { const mm = new THREE.Matrix4(); def.trail.forEach((t, i) => trailMesh.setMatrixAt(i, mm.makeTranslation(t[0], t[1], t[2]))); }
+  // hint decals
+  for (const h of def.hints) {
+    const n = new V3().fromArray(h.n), u = new V3().fromArray(h.u), r = new V3().crossVectors(u, n).normalize();
+    const col = h.color === 'blue' ? 0x2a9dff : 0xff8a1c;
+    const mat = own(new THREE.MeshBasicMaterial({ map: own(hintTexture(col, h.icon, h.s[0], h.s[1])), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    const m = new THREE.Mesh(own(new THREE.PlaneGeometry(h.s[0], h.s[1])), mat);
+    m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 0.5;
+    m.matrix.makeBasis(r, u, n).setPosition(new V3().fromArray(h.c).addScaledVector(n, 0.004)); m.matrixWorldNeedsUpdate = true;
+    add(m); hintMeshes.push({ m, mat, h, n, u, r, pi: h.color === 'blue' ? 0 : 1 });
+  }
+  // goo
+  if (def.goo.length) {
+    gooTex = own(gooTexture());
+    for (const g of def.goo) {
+      const w = g.x1 - g.x0, d = g.z1 - g.z0;
+      const t = gooTex.clone(); t.needsUpdate = true; t.repeat.set(w / 2.5, d / 2.5); own(t);
+      const m = add(new THREE.Mesh(own(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)), own(new THREE.MeshBasicMaterial({ map: t }))));
+      m.position.set((g.x0 + g.x1) / 2, g.y, (g.z0 + g.z1) / 2); m.frustumCulled = false; g.tex = t;
+    }
+  }
+  // checkpoint pads
+  def.checkpoints.forEach((cp, i) => {
+    if (!cp.pad) { cpPads.push(null); return; }
+    const mat = own(new THREE.MeshBasicMaterial({ color: def.accent, transparent: true, opacity: 0.8 }));
+    const m = add(new THREE.Mesh(own(new THREE.CylinderGeometry(1.0, 1.0, 0.04, 28)), mat));
+    m.position.set(cp.x, cp.y - P_HALF.y + 0.02, cp.z); m.frustumCulled = false;
+    const ring = add(new THREE.Mesh(own(new THREE.RingGeometry(1.1, 1.25, 28).rotateX(-Math.PI / 2)), mat)); ring.position.copy(m.position);
+    cpPads.push(mat);
+  });
+  levelGroup.traverse(o => { o.frustumCulled = false; });
 }
 // sign above the steps
 // cube
@@ -712,7 +733,10 @@ function stickCenter() { const r = stickEl.getBoundingClientRect(); return { x: 
 function onTouchStart(e) {
   if (!started || won) return;
   Sfx.init();
+  let used = false;
   for (const t of e.changedTouches) {
+    if (t.target.closest && t.target.closest('.hbtn')) continue;   // let HUD buttons (Home, Reset, ...) get their normal tap
+    used = true;
     const btn = t.target.closest && t.target.closest('.tb');
     if (btn) {
       btn.classList.add('down');
@@ -722,7 +746,6 @@ function onTouchStart(e) {
       else if (btn.id === 'bGrab') { toggleGrab(); touchState.look.set(t.identifier, { x: t.clientX, y: t.clientY, btn }); }
       continue;
     }
-    if (t.target.closest && t.target.closest('.hbtn')) continue;
     const W = innerWidth, H = innerHeight;
     if (touchState.stickId === null && t.clientX < W * 0.42 && t.clientY > H * 0.38) {
       touchState.stickId = t.identifier; stickEl.classList.add('active');
@@ -730,7 +753,7 @@ function onTouchStart(e) {
       updateStick(t.clientX, t.clientY);
     } else touchState.look.set(t.identifier, { x: t.clientX, y: t.clientY });
   }
-  e.preventDefault();
+  if (used) e.preventDefault();
 }
 function updateStick(x, y) {
   let dx = x - touchState.sx, dy = y - touchState.sy; const l = Math.hypot(dx, dy);
@@ -807,6 +830,7 @@ const Sfx = {
   whoosh() { this.noiseBurst(300, 2400, 0.4, 0.3, 1.2); this.tone('sine', 200, 700, 0.3, 0.08); },
   click() { this.tone('square', 1200, 600, 0.06, 0.15); this.tone('sine', 300, 200, 0.12, 0.15); },
   door() { this.noiseBurst(200, 90, 0.8, 0.2, 0.7, 'lowpass'); this.tone('triangle', 90, 60, 0.7, 0.12); },
+  goo() { this.tone('sine', 220, 70, 0.3, 0.2); this.noiseBurst(900, 200, 0.3, 0.1, 1, 'lowpass'); },
   grab(on) { this.tone('sine', on ? 300 : 500, on ? 600 : 250, 0.12, 0.12); },
   win() { [523, 659, 784, 1046].forEach((f, k) => this.tone('triangle', f, f, 0.35, 0.18, k * 0.13)); },
 };
@@ -820,23 +844,81 @@ const qualBtn = document.getElementById('qual');
 function updateQualBtn() { qualBtn.textContent = QUALITY[quality].label; }
 updateQualBtn();
 qualBtn.addEventListener('click', e => { quality = quality === 'high' ? 'low' : 'high'; localStorage.setItem('portal3d-q', quality); updateQualBtn(); buildRTs(); toast(quality === 'high' ? 'High quality: portals inside portals' : 'Fast mode: smoother on older phones'); e.stopPropagation(); });
-document.getElementById('reset').addEventListener('click', e => { e.stopPropagation(); resetRoom(); });
-document.getElementById('go').addEventListener('click', () => { Sfx.init(); start(); });
-document.getElementById('again').addEventListener('click', () => { Sfx.init(); resetRoom(); start(); });
+const $ = id => document.getElementById(id);
+const PKEY = 'portal3d-progress';
+function loadProg() { try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch (_) { return {}; } }
+function saveProg(p) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch (_) { } }
+let prog = loadProg(); if (!prog.done) prog.done = {};
+let inProgress = false;
+function renderCards() {
+  const box = $('lvls'); box.innerHTML = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button'); b.className = 'lv'; b.style.setProperty('--ac', '#' + new THREE.Color(L.accent).getHexString());
+    b.innerHTML = `<b>${L.id}</b><span>${L.name}</span><i>${prog.done[L.id] ? '&#10003;' : ''}</i>`;
+    if (i === levelIdx) b.classList.add('cur');
+    b.addEventListener('click', () => { Sfx.init(); playLevel(i); });
+    box.appendChild(b);
+  });
+  $('goal').textContent = level.blurb;
+  $('resume').hidden = !inProgress;
+}
+function loadLevel(i) {
+  levelIdx = Math.max(0, Math.min(LEVELS.length - 1, i));
+  buildLevel(LEVELS[levelIdx]); resetRoom();
+  prog.last = LEVELS[levelIdx].id; saveProg(prog);
+  $('lvl').textContent = `Level ${level.id} · ${level.name}`;
+  document.documentElement.style.setProperty('--accent', '#' + new THREE.Color(level.accent).getHexString());
+}
+function playLevel(i) { loadLevel(i); start(); toast(level.intro); toastT = 5; }
+function openMenu() {
+  started = false; if (document.pointerLockElement) document.exitPointerLock();
+  $('win').hidden = true; renderCards(); $('start').hidden = false;
+}
+$('reset').addEventListener('click', e => { e.stopPropagation(); resetRoom(); });
+$('menu').addEventListener('click', e => { e.stopPropagation(); openMenu(); });
+$('resume').addEventListener('click', () => { Sfx.init(); start(); });
+$('again').addEventListener('click', () => { Sfx.init(); resetRoom(); start(); });
+$('next').addEventListener('click', () => { Sfx.init(); playLevel(levelIdx + 1); });
+$('lsel').addEventListener('click', () => { openMenu(); });
 function start() {
-  document.getElementById('start').hidden = true; document.getElementById('win').hidden = true;
-  started = true; won = false;
+  $('start').hidden = true; $('win').hidden = true;
+  started = true; won = false; inProgress = true;
   if (!IS_TOUCH && canvas.requestPointerLock) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (_) { } }
 }
 function resetRoom() {
-  player.pos.set(2, P_HALF.y, 8.3); player.vel.set(0, 0, 0); player.yaw = 0; player.pitch = -0.05; player.roll = 0; player.cool = 0;
-  cube.pos.set(5, C_HALF.y + 0.01, 7.5); cube.vel.set(0, 0, 0); cube.quat.identity(); held = false;
+  const S = level.spawn;
+  player.pos.set(S.x, S.y, S.z); player.vel.set(0, 0, 0); player.yaw = S.yaw; player.pitch = S.pitch; player.roll = 0; player.cool = 0;
+  cube.pos.set(level.cube.x, level.cube.y, level.cube.z); cube.vel.set(0, 0, 0); cube.quat.identity(); held = false;
   portals.forEach(clearPortal);
-  door.t = 0; buttonDown = false; won = false;
-  Object.assign(stats, { teleports: 0, cubeTeleports: 0, shotTeleports: 0, lastTeleport: null, maxSpeed: 0, won: false });
+  door.t = 0; buttonDown = false; won = false; cpIndex = 0; fade.t = -1; fadeEl.style.opacity = 0;
+  cpPads.forEach(m => m && m.color.setHex(level.accent));
+  Object.assign(stats, { teleports: 0, cubeTeleports: 0, shotTeleports: 0, lastTeleport: null, maxSpeed: 0, won: false, respawns: 0, checkpoints: 0 });
   shots.forEach(s => scene.remove(s.mesh)); shots.length = 0;
-  document.getElementById('win').hidden = true;
+  $('win').hidden = true;
 }
+// respawn = quick fade out, jump to the last checkpoint, fade back in (no death screen)
+let cpIndex = 0;
+const fadeEl = $('fade'), fade = { t: -1 };
+function respawnPoint() { return level.checkpoints.length ? level.checkpoints[cpIndex] : level.spawn; }
+function respawn() {
+  if (fade.t >= 0 || won) return;
+  fade.t = 0; stats.respawns++; Sfx.goo();
+}
+function updateFade(dt) {
+  if (fade.t < 0) return;
+  const before = fade.t; fade.t += dt;
+  const OUT = 0.18, IN = 0.35;
+  if (fade.t < OUT) fadeEl.style.opacity = fade.t / OUT;
+  else {
+    if (before < OUT) {
+      const R = respawnPoint();
+      player.pos.set(R.x, R.y, R.z); player.vel.set(0, 0, 0); player.yaw = R.yaw || 0; player.pitch = 0; player.roll = 0; player.cool = 0.2; held = false;
+    }
+    const k = (fade.t - OUT - 0.05) / IN; fadeEl.style.opacity = Math.max(0, 1 - k);
+    if (k >= 1) { fade.t = -1; fadeEl.style.opacity = 0; }
+  }
+}
+function resetCube() { cube.pos.set(level.cube.x, level.cube.y, level.cube.z); cube.vel.set(0, 0, 0); cube.quat.identity(); held = false; fizzle(cube.pos.clone(), new THREE.Color(0x4cff5a)); }
 
 // ---------------------------------------------------------------- game update
 let buttonDown = false;
@@ -863,7 +945,7 @@ function stepPlayer(dt) {
     let nx = v.x + wx / WALK * AIR_ACC * dt, nz = v.z + wz / WALK * AIR_ACC * dt;
     const cap = Math.max(hs, WALK), nl = Math.hypot(nx, nz);
     if (nl > cap) { nx *= cap / nl; nz *= cap / nl; }
-    if (len < 0.1 && hs <= WALK + 0.1) { const k = Math.max(0, 1 - dt * 1.5); nx *= k; nz *= k; }
+    if (len < 0.1 && hs <= WALK + 0.1) { const k = Math.max(0, 1 - dt * (level.airBrake || 1.5)); nx *= k; nz *= k; }
     v.x = nx; v.z = nz;
   }
   if ((input.jumpBuf > 0 || input.jump) && player.onGround && started && !won) { v.y = JUMP_V; player.onGround = false; input.jumpBuf = 0; }
@@ -873,9 +955,8 @@ function stepPlayer(dt) {
   moveBody(player, dt, true);
   player.cool = Math.max(0, player.cool - dt);
   checkCross(player, prev);
-  if (player.pos.y < -20) resetPlayerOnly();
+  if (player.pos.y < level.killY) respawn();
 }
-function resetPlayerOnly() { player.pos.set(2, P_HALF.y, 8.3); player.vel.set(0, 0, 0); }
 function stepCube(dt) {
   const prev = cube.pos.clone();
   if (held) {
@@ -910,31 +991,63 @@ function stepCube(dt) {
     // settle upright
     _e.setFromQuaternion(cube.quat, 'YXZ'); _q.setFromEuler(new THREE.Euler(0, _e.y, 0, 'YXZ')); cube.quat.slerp(_q, Math.min(1, dt * 8));
   }
-  if (cube.pos.y < -20) { cube.pos.set(5, 1, 7.5); cube.vel.set(0, 0, 0); }
+  if (cube.pos.y < level.killY) resetCube();
 }
 function updateWorld(dt) {
-  // button
-  const onBtn = (p, half) => Math.abs(p.x - BUTTON.x) < 0.8 && Math.abs(p.z - BUTTON.z) < 0.8 && p.y - half.y < 0.45 && p.y - half.y > -0.3;
-  const pressed = (!held && onBtn(cube.pos, C_HALF)) || onBtn(player.pos, P_HALF);
+  // button (L1: cube or player; L2: cube only)
+  const Bt = level.button;
+  const onBtn = (p, half) => Math.abs(p.x - Bt.x) < Bt.r && Math.abs(p.z - Bt.z) < Bt.r && p.y - half.y - Bt.y < 0.45 && p.y - half.y - Bt.y > -0.3;
+  const pressed = (!held && onBtn(cube.pos, C_HALF)) || (!Bt.cubeOnly && onBtn(player.pos, P_HALF));
   if (pressed !== buttonDown) { buttonDown = pressed; Sfx.click(); if (pressed) setTimeout(() => Sfx.door(), 120); }
-  buttonPlate.position.y = THREE.MathUtils.lerp(buttonPlate.position.y, pressed ? 0.09 : 0.16, Math.min(1, dt * 15));
-  buttonPlate.material.emissive.setHex(pressed ? 0x00a040 : 0x400000);
-  buttonPlate.material.color.setHex(pressed ? 0x30d060 : 0xe0282b);
-  window.__dots.material.color.setHex(pressed ? 0x3dff7a : 0x55606a);
+  buttonPlate.position.y = THREE.MathUtils.lerp(buttonPlate.position.y, Bt.y + (pressed ? 0.09 : 0.16), Math.min(1, dt * 15));
+  const bc = pressed ? 0x30d060 : Bt.color;
+  buttonPlate.material.color.setHex(bc); buttonPlate.material.emissive.setHex(bc).multiplyScalar(pressed ? 0.35 : 0.3);
+  trailMesh.material.color.setHex(pressed ? 0x3dff7a : 0x55606a);
   // door
   const target = pressed ? 1 : 0;
   door.t += Math.sign(target - door.t) * Math.min(Math.abs(target - door.t), dt * 2.2);
-  const off = door.t * 2.55;
-  door.min.y = 3 + off; door.max.y = 5.5 + off;
-  // don't crush the player
-  if (overlaps(player, door) && target === 0) { door.t = Math.min(1, door.t + dt * 2.2 * 2); door.min.y = 3 + door.t * 2.55; door.max.y = 5.5 + door.t * 2.55; }
-  doorMesh.position.set(6, (door.min.y + door.max.y) / 2, -10.5);
-  frameMat.color.setHex(door.t > 0.9 ? 0x3dff7a : 0xff3b30);
+  const setDoor = () => { door.min.y = door.base + door.t * door.slide; door.max.y = door.baseMax + door.t * door.slide; };
+  setDoor();
+  if (overlaps(player, door) && target === 0) { door.t = Math.min(1, door.t + dt * 2.2 * 2); setDoor(); } // don't crush the player
+  doorMesh.position.set((door.min.x + door.max.x) / 2, (door.min.y + door.max.y) / 2, (door.min.z + door.max.z) / 2);
+  frameMat.color.setHex(door.t > 0.9 ? level.frameOpen : level.frameClosed);
+  // goo: player fades back to the checkpoint, cube goes home
+  for (const g of level.goo) {
+    const inX = (p) => p.x > g.x0 && p.x < g.x1 && p.z > g.z0 && p.z < g.z1;
+    if (fade.t < 0 && inX(player.pos) && player.pos.y - P_HALF.y < g.y + 0.12) respawn();
+    if (inX(cube.pos) && cube.pos.y - C_HALF.y < g.y + 0.12) resetCube();
+    g.tex.offset.set((time * 0.03) % 1, (time * 0.05) % 1);
+  }
+  // checkpoints
+  level.checkpoints.forEach((cp, i) => {
+    if (!cp.pad || i <= cpIndex) return;
+    const Z = cp.zone, hit = Z ? (player.onGround && player.pos.x > Z[0] && player.pos.z > Z[1] && player.pos.x < Z[2] && player.pos.z < Z[3] && Math.abs(player.pos.y - cp.y) < 1.5)
+      : (Math.hypot(player.pos.x - cp.x, player.pos.z - cp.z) < cp.r && Math.abs(player.pos.y - cp.y) < 1.5);
+    if (hit) {
+      cpIndex = i; stats.checkpoints++; Sfx.place(0); if (cpPads[i]) cpPads[i].color.setHex(0x3dff7a); if (cp.msg) { toast(cp.msg); toastT = 5; }
+    }
+  });
+  // hint panels pulse; they dim once the matching portal sits on them
+  for (const h of hintMeshes) {
+    const P = portals[h.pi];
+    let dim = 1;
+    if (P.placed && P.n.dot(h.n) > 0.9) {
+      const d = new V3().subVectors(P.pos, new V3().fromArray(h.h.c));
+      if (Math.abs(d.dot(h.r)) < h.h.s[0] / 2 + 0.2 && Math.abs(d.dot(h.u)) < h.h.s[1] / 2 + 0.2) dim = 0.15;
+    }
+    h.mat.opacity = dim * (0.6 + 0.4 * Math.sin(time * 3 + h.pi * 1.7));
+  }
   // win
-  if (started && !won && player.pos.z < -11.2 && player.pos.x > 5 && player.pos.x < 7 && player.pos.y > 3) {
-    won = true; Sfx.win(); stats.won = true;
+  const W = level.win.min;
+  if (started && !won && player.pos.x > W[0] && player.pos.y > W[1] && player.pos.z > W[2] && player.pos.x < W[3] && player.pos.y < W[4] && player.pos.z < W[5]) {
+    won = true; inProgress = false; Sfx.win(); stats.won = true;
+    prog.done[level.id] = true; saveProg(prog);
     if (document.pointerLockElement) document.exitPointerLock();
-    setTimeout(() => { document.getElementById('win').hidden = false; }, 300);
+    const last = levelIdx >= LEVELS.length - 1;
+    $('wtitle').innerHTML = last ? '&#127881; You finished every level!' : `&#127881; Level ${level.id} complete!`;
+    $('wsub').textContent = last ? 'Amazing portal flying!' : `Next: Level ${LEVELS[levelIdx + 1].id} \u2013 ${LEVELS[levelIdx + 1].name}`;
+    $('next').hidden = last;
+    setTimeout(() => { $('win').hidden = false; }, 300);
   }
 }
 
@@ -996,7 +1109,7 @@ renderer.info.autoReset = false;
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, time = 0;
 function frame(now) {
-  const rawDt = Math.min(0.05, (now - last) / 1000); last = now;
+  const rawDt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;   // (rAF's first timestamp can be older than 'last': never run time backwards)
   const dt = window.__fixedDt || rawDt;
   time += dt;
   // physics substeps
@@ -1011,7 +1124,7 @@ function frame(now) {
   stats.maxSpeed = Math.max(stats.maxSpeed, player.vel.length());
   player.roll *= Math.exp(-dt * 5); if (Math.abs(player.roll) < 1e-3) player.roll = 0;
   if (player.levelT > 0) { player.levelT -= dt; const tgt = THREE.MathUtils.clamp(player.pitch, -0.45, 0.45); player.pitch += (tgt - player.pitch) * Math.min(1, dt * 3.5); }
-  updateShots(dt); updateFx(dt); updateWorld(dt);
+  updateShots(dt); updateFx(dt); updateWorld(dt); updateFade(dt);
   // visuals
   camera.position.copy(player.pos); camera.position.y += EYE;
   _e.set(player.pitch, player.yaw, player.roll); camera.quaternion.setFromEuler(_e);
@@ -1044,7 +1157,9 @@ function frame(now) {
 
 // ---------------------------------------------------------------- test hooks
 window.__P = {
-  player, cube, portals, door, stats, boxes,
+  player, cube, portals, door, stats, boxes, LEVELS, fade,
+  get level() { return level; }, get levelIdx() { return levelIdx; }, get cpIndex() { return cpIndex; }, get prog() { return prog; },
+  input, loadLevel, playLevel, openMenu, respawn, get gooTex() { return gooTex; },
   get held() { return held; }, get won() { return won; }, get started() { return started; }, get quality() { return quality; },
   setView(x, y, z, yaw, pitch) { player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch; player.roll = 0; },
   fire(i) { fireShot(i); }, grab() { toggleGrab(); }, start, resetRoom,
@@ -1054,6 +1169,11 @@ window.__P = {
 
 scene.traverse(o => { o.frustumCulled = false; });
 buildRTs();
-resetRoom();
+{
+  const q = parseInt(params.get('level'), 10);
+  const want = q ? q : (prog.last || 1);
+  loadLevel(Math.max(0, LEVELS.findIndex(L => L.id === want)));
+  renderCards();
+}
 requestAnimationFrame(frame);
 window.__P.ready = true;
